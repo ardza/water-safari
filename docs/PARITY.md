@@ -15,10 +15,10 @@ several interchangeable animal scenes. There is no scene picker anywhere.
 | Microphone chooser | ✅ | |
 | First item after 10-20 quiet s, then ~1 per 5 min | ✅ | jittered ±25 % |
 | Pace Relaxed 8 / Normal 5 / Lively 2 + custom minutes | ✅ | |
-| Short noises ignored (6 s if just over, 1 s if much louder) | ✅ | continuous blend between the two |
+| Short noises ignored (~0.15 s debounce) | ✅ | a real crossing starts flee within ~300 ms; Zach asked for immediate run-away |
 | Clears within 3 s of quiet | ✅ | 1.5 s calm + 1.4 s fade |
 | Too loud: scene clouds over, nothing new arrives | ✅ | a storm (rain and dark cloud) across the whole landscape |
-| Too loud choice: run away (one, then a few every 5 s) / pause scene | ✅ | words visibly run across the scene and off the edge; they stay in the word wall |
+| Too loud choice: run away (first one immediately, then a few every 5 s) / pause scene | ✅ | words visibly run across the scene and off the edge; they stay in the word wall |
 | Common / uncommon / rare + chance sliders | ✅ | |
 | Collection that remembers everything | ✅ | one word wall for the unit, per class, with reset |
 | Classes (separate collections) | ✅ | |

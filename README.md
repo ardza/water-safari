@@ -2,7 +2,7 @@
 
 A free, original web app for the projector. While the class stays under the volume goal, shy **water vocabulary words**
 (glacier, evaporation, canal, aquifer…) come out one at a time, each drawn as a little cartoon and shown with a big,
-kid-friendly **definition**. Get too loud and the scene clouds over (a storm across the whole landscape) and the words
+kid-friendly **definition**. Get too loud and the scene clouds over (a storm across the whole landscape) and the words immediately
 run away or freeze. It was built to work like a "shy animal" noise monitor, but with the teacher's own vocabulary.
 
 There is **one continuous scene**: a glacier and mountain on the left, a river through the valley, a town

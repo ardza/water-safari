@@ -61,14 +61,26 @@ const ev = (p, fn, arg) => p.evaluate(fn, arg);
   ok(n0 === 36, 'summon brings out all 36 words in the single scene');
   const ov = await ev(p, () => { const sz = Scenes.artSizeFor(App.engine.S.present.length); return Scenes.overlapsOf(App.engine.S.present.filter(q => q.state !== 'fleeing').map(q => ({ term: q.word.term, x: q.x, y: q.y })), sz); });
   ok(ov === 0, 'bring-out-every-word: no overlapping labels (' + ov + ')');
-  await ev(p, () => { QAudio.simLevel = 33; });   // just over (goal 30)
-  await sleep(4000); ok(await ev(p, () => !App.engine.tooLoud), 'just over goal: NOT too loud after 4 s (short noises ignored)');
-  await sleep(3800); ok(await ev(p, () => App.engine.tooLoud), 'just over goal: too loud after ~6-8 s');
+  // a very short blip is ignored
+  await ev(p, () => { App.engine.resetLoud(); QAudio.simLevel = 85; });
+  await sleep(80);
+  const blip = await ev(p, () => ({ loud: App.engine.tooLoud, flee: App.engine.S.present.some(q => q.state === 'fleeing') }));
+  await ev(p, () => { QAudio.simLevel = 5; });
+  ok(!blip.loud && !blip.flee, 'a very short blip over the goal is ignored (~80 ms)');
+  await sleep(400);
+  // a real crossing starts flee immediately (within ~300 ms)
+  await ev(p, () => { App.engine.resetLoud(); QAudio.simLevel = 5; });
+  await sleep(200);
+  const tCross = Date.now();
+  await ev(p, () => { QAudio.simLevel = 85; });
+  await p.waitForFunction(() => App.engine.tooLoud && App.engine.S.present.some(q => q.state === 'fleeing'), null, { timeout: 1500 });
+  const dFlee = Date.now() - tCross;
+  ok(dFlee <= 300, `flee starts within 300 ms of crossing the goal (took ${dFlee} ms)`);
   await ev(p, () => { QAudio.simLevel = 5; }); await sleep(3300);
   ok(await ev(p, () => !App.engine.tooLoud && App.engine.cloud < 0.02), 'scene clears within ~3 s of quiet');
   await ev(p, () => { App.engine.resetLoud(); QAudio.simLevel = 85; });
   const tl = Date.now(); await p.waitForFunction(() => App.engine.tooLoud, null, { timeout: 4000 }); const dlt = (Date.now() - tl) / 1000;
-  ok(dlt < 2.2, `much louder: too loud after ~1 s (took ${dlt.toFixed(1)} s)`);
+  ok(dlt <= 0.3, `crossing the goal is flagged too-loud quickly (took ${dlt.toFixed(2)} s)`);
   await sleep(2500); ok(await ev(p, () => App.engine.cloud > 0.95), 'scene clouded over (storm)');
   await p.screenshot({ path: SHOTS + '/03-loud-storm.png' });
   ok(await ev(p, () => App.engine.S.present.filter(q => q.state === 'fleeing').length >= 1) || (await ev(p, () => App.engine.S.present.length)) < n0, 'flee mode: a word is running away');
