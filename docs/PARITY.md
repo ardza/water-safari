@@ -1,9 +1,12 @@
 # Parity checklist vs the reference noise-monitor (Shy Safari)
 Legend: ✅ matched · ➕ extra · ◐ differs · ✖ not built
 
+Quiet Water uses **one continuous water landscape** (glacier → river → town → ocean, sky above) instead of
+several interchangeable animal scenes. There is no scene picker anywhere.
+
 | Feature | Status | Notes |
 |---|---|---|
-| Pick a scene, press Start, browser asks for mic | ✅ | 3 water scenes instead of 7 animal scenes |
+| Press Start, browser asks for mic | ✅ | one water journey, not 7 animal scenes |
 | Mic loudness only, never recorded/sent | ✅ | no network code at all |
 | Goal presets Silent / Independent / Partner work | ✅ | meter 15 / 30 / 50 |
 | Draggable goal line on the meter | ✅ | mouse, touch, arrow keys |
@@ -14,13 +17,13 @@ Legend: ✅ matched · ➕ extra · ◐ differs · ✖ not built
 | Pace Relaxed 8 / Normal 5 / Lively 2 + custom minutes | ✅ | |
 | Short noises ignored (6 s if just over, 1 s if much louder) | ✅ | continuous blend between the two |
 | Clears within 3 s of quiet | ✅ | 1.5 s calm + 1.4 s fade |
-| Too loud: scene clouds over, nothing new arrives | ✅ | storm (river), sea fog (ocean), smog (town) |
-| Too loud choice: run away (one, then a few every 5 s) / pause scene | ✅ | |
+| Too loud: scene clouds over, nothing new arrives | ✅ | a storm (rain and dark cloud) across the whole landscape |
+| Too loud choice: run away (one, then a few every 5 s) / pause scene | ✅ | words visibly run across the scene and off the edge; they stay in the word wall |
 | Common / uncommon / rare + chance sliders | ✅ | |
-| Per-scene collection that remembers everything | ✅ | "Word wall", per class, with reset |
+| Collection that remembers everything | ✅ | one word wall for the unit, per class, with reset |
 | Classes (separate collections) | ✅ | |
 | Counter "arrived" vs "here now" | ✅ | |
-| "Bring out every animal" | ✅ | "Bring out every word" |
+| "Bring out every animal" | ✅ | "Bring out every word"; labels are packed so they do not overlap |
 | Timer (numbers/circle/hourglass, movable, resizable) | ✅ | |
 | Add text / draw on scene (ink colours, undo, clear) | ✅ | |
 | Pause listening, Reset scene (confirm) | ✅ | |
@@ -29,8 +32,9 @@ Legend: ✅ matched · ➕ extra · ◐ differs · ✖ not built
 | Projector friendly, no score/needle/red | ✅ | |
 | No login, free, offline | ✅ ➕ | works offline (service worker) |
 | Word + definition per item | ➕ | the point of this version; read-aloud option |
-| Editable word list, JSON export/import | ➕ | |
+| Editable word list, JSON export/import | ➕ | no per-word scene field |
 | Demo mode without a mic | ➕ | |
-| **Show all words at once** preview | ➕ | requested extra, default off |
+| **Show all words at once** preview | ➕ | requested extra, default off; zoom, no scene tabs |
+| Multiple selectable scenes | ✖ | intentionally a single continuous scene |
 | Seasonal/limited-time scenes, daily unlock | ✖ | not needed |
 | Analytics | ✖ | none, on purpose |

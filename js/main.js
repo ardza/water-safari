@@ -14,35 +14,23 @@
     get className() { return (this.classes.list.find(c => c.id === this.classes.current) || {}).name || ''; },
     coll() { return Store.collection(this.classId); },
     wordById(id) { return this.data.words.find(w => w.id === id); },
-    sceneInfo(id) { return this.data.scenes.find(s => s.id === id) || this.data.scenes[0]; },
-    scenes() { return this.data.scenes; },
     chances() { const c = this.S.chances, s = (c.common + c.uncommon + c.rare) || 1; return { common: c.common / s, uncommon: c.uncommon / s, rare: c.rare / s }; },
     cfg() {
       const coll = this.coll();
       return { goal: this.S.goal, mode: this.S.loudMode, paceMin: this.S.paceMin, chances: this.chances(), words: this.data.words,
         place: (w, present) => this.place(w, present), seen: id => !!coll[id] };
     },
-    place(w, present) {
-      const act = present.filter(p => p.state !== 'fleeing');
-      const dist = (x, y) => act.reduce((m, p) => Math.min(m, Math.hypot(p.x - x, p.y - y)), 9999);
-      if (w.x != null && w.y != null && dist(w.x, w.y) > 190) return { x: w.x, y: w.y };
-      let best = { x: 800, y: 450 }, bd = -1;
-      for (let i = 0; i < 90; i++) { const x = 150 + Math.random() * 1300, y = 190 + Math.random() * 540, d = dist(x, y); if (d > bd) { bd = d; best = { x, y }; } }
-      return best;
-    },
+    place(w, present) { return Scenes.placeOne(w, present); },
     setGoal(v) {
       v = clamp(Math.round(v), 5, 95); this.S.goal = v;
       const p = Object.keys(Store.GOALS).find(k => Store.GOALS[k] === v); this.S.goalPreset = p || 'custom';
       this.save(); UI.syncGoalSeg && UI.syncGoalSeg();
     },
-    setScene(id) {
-      this.S.scene = id; this.save(); this.engine.setScene(id); UI.hideCard(true); UI.renderTopbar(); UI.refreshStart && UI.refreshStart();
-    },
     setData(d) {
-      this.data = d; Store.saveData(d);
-      const ids = new Set(d.words.map(w => w.id));
-      for (const k in this.engine.sceneStates) this.engine.sceneStates[k].present = this.engine.sceneStates[k].present.filter(p => ids.has(p.word.id)).map(p => (p.word = d.words.find(w => w.id === p.word.id), p));
-      if (!d.scenes.some(s => s.id === this.S.scene)) this.setScene(d.scenes[0].id);
+      this.data = Store.migrate(d); Store.saveData(this.data);
+      const ids = new Set(this.data.words.map(w => w.id));
+      const S = this.engine.S;
+      S.present = S.present.filter(p => ids.has(p.word.id)).map(p => (p.word = this.data.words.find(w => w.id === p.word.id), p));
       UI.renderTopbar(); UI.refreshStart && UI.refreshStart();
     },
     setLang(l) { const was = UI._settingsM && UI._settingsM.scrim.isConnected; this.S.lang = l; this.save(); I18N.setLang(l); document.documentElement.lang = l; if (was) UI.closeAll(); UI.renderAll(); if (was) UI.settings(); },
@@ -57,7 +45,7 @@
       this.enter();
     },
     enter() {
-      this.running = true; this.paused = false; this.engine.setScene(this.S.scene);
+      this.running = true; this.paused = false;
       $('#app').dataset.screen = 'play'; UI.renderTopbar(); UI.syncOverlays(); UI.kickIdle();
       try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { this._wl = l; }).catch(() => {}); } catch (e) {}
     },
@@ -80,23 +68,40 @@
   /* ---------- drawing ---------- */
   const cv = () => $('#cv');
   let view = { k: 1, ox: 0, oy: 0 };
+  App._advanceFleeVisual = function (rawDt) {
+    if (!App.running || App.paused || App.S.showAll) return 0;
+    const vdt = Math.min(Math.max(0, rawDt || 0), 1/30);
+    const dur = (window.EngineConst && EngineConst.FLEE_DUR) || 2.0;
+    const S = App.engine.S;
+    for (const p of S.present) if (p.state === 'fleeing') p.ft += vdt;
+    for (let i = S.present.length - 1; i >= 0; i--) if (S.present[i].state === 'fleeing' && S.present[i].ft > dur + 0.15) S.present.splice(i, 1);
+    return vdt;
+  };
   function render() {
     const canvas = cv(), st = $('#stage');
     const w = st.clientWidth, h = st.clientHeight; if (!w || !h) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     const k = Math.min(w / Scenes.W, h / Scenes.H);
-    view = { k, ox: (w - Scenes.W * k) / 2, oy: (h - Scenes.H * k) / 2 };
+    const nowMs = performance.now();
+    const vdt = view._paint ? (nowMs - view._paint) / 1000 : 1/60;
+    view = { k, ox: (w - Scenes.W * k) / 2, oy: (h - Scenes.H * k) / 2, _paint: nowMs, _vdt: Math.max(0, vdt) };
     const c = canvas.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
     c.setTransform(k * dpr, 0, 0, k * dpr, view.ox * dpr, view.oy * dpr);
-    const E = App.engine, sid = App.running ? E.sceneId : App.S.scene, now = performance.now() / 1000;
-    Scenes.draw(c, sid, E.animT);
-    if (App.running && !App.S.showAll) {
-      const S = E.S, list = S.present.slice().sort((a, b) => a.y - b.y), frozen = E.cloud > 0.5;
-      for (const p of list) Scenes.drawTerm(c, p, E.now, E.animT, frozen);
-    }
-    Scenes.weather(c, sid, now, App.running && !App.S.showAll ? E.cloud : 0);
+    const E = App.engine, now = performance.now() / 1000;
+    App._advanceFleeVisual(view._vdt || 1/60);
+    Scenes.draw(c, E.animT);
+    const showCreatures = App.running && !App.S.showAll;
+    const frozen = E.cloud > 0.5;
+    const list = showCreatures ? E.S.present.slice().sort((a, b) => a.y - b.y) : [];
+    const sz = Scenes.artSizeFor(list.length);
+    const idle = list.filter(p => p.state !== 'fleeing');
+    const fleeing = list.filter(p => p.state === 'fleeing');
+    for (const p of idle) Scenes.drawTerm(c, p, E.now, E.animT, frozen, sz);
+    Scenes.weather(c, now, showCreatures ? E.cloud : 0);
+    // Fleeing words paint ON TOP of the storm so you can see them run off the edge.
+    for (const p of fleeing) Scenes.drawTerm(c, p, E.now, E.animT, frozen, sz);
   }
   App.toLogical = (clientX, clientY) => { const r = $('#stage').getBoundingClientRect(); return { x: (clientX - r.left - view.ox) / view.k, y: (clientY - r.top - view.oy) / view.k }; };
 
@@ -124,7 +129,6 @@
       if (best && App.engine.cloud < 0.5 && !App.S.showAll) UI.showCard(best.word, true);
     });
     if (params.get('speed')) App.speed = clamp(+params.get('speed') || 1, 1, 200);
-    if (params.get('scene') && App.scenes().some(s => s.id === params.get('scene'))) { App.S.scene = params.get('scene'); }
     if (params.get('demo') === '1') App.start('sim');
     else if (params.get('mic') === '1') App.start('mic');
     if ('serviceWorker' in navigator && location.protocol !== 'file:' && !params.get('nosw')) navigator.serviceWorker.register('sw.js').catch(() => {});

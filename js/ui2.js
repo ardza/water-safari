@@ -103,8 +103,9 @@
     const p = $('#simPanel'); p.textContent = '';
     const sl = el('input', { type: 'range', id: 'simlvl', min: 0, max: 100, step: 1, value: QAudio.simLevel, 'aria-label': t('pretendVolume'), oninput: e => { QAudio.simLevel = +e.target.value; } });
     const btn = (label, v) => el('button', { onclick: () => { QAudio.simLevel = v; sl.value = v; } }, label);
-    p.append(el('div', {}, el('b', { text: t('demoMode') + ' ' }), t('demoModeText')), sl,
-      el('div', { class: 'row' }, btn(t('simQuiet'), 5), btn(t('simWhisper'), 25), btn(t('simTalk'), 45), btn(t('simLoud'), 85)), el('div', { class: 'status', text: t('simKey') }));
+    p.title = t('demoMode') + ' — ' + t('demoModeText') + '  ' + t('simKey');
+    p.append(el('b', { text: t('demoMode') }), sl,
+      el('div', { class: 'row' }, btn(t('simQuiet'), 5), btn(t('simWhisper'), 25), btn(t('simTalk'), 45), btn(t('simLoud'), 85)));
   };
   const _sync = UI.syncOverlays;
   UI.syncOverlays = function () { _sync(); if (!$('#simPanel').hidden && !$('#simPanel').firstChild) UI.buildSim(); };
@@ -114,16 +115,15 @@
 
   /* ======================= WORD WALL ======================= */
   UI.wordWall = function () {
-    const A = App; let sceneId = A.running ? A.S.scene : A.S.scene; let showAll = false;
+    const A = App; let showAll = false;
     const body = el('div'); const m = UI.modal(t('wordWall'), body);
     function draw() {
       body.textContent = '';
-      const coll = A.coll(), words = A.data.words, inScene = words.filter(w => w.scene === sceneId), seenN = inScene.filter(w => coll[w.id]).length;
-      body.append(el('div', { class: 'tabs', role: 'tablist' }, A.scenes().map(s => el('button', { role: 'tab', 'aria-selected': String(s.id === sceneId), onclick: () => { sceneId = s.id; draw(); } }, s.name + ' (' + words.filter(w => w.scene === s.id && coll[w.id]).length + '/' + words.filter(w => w.scene === s.id).length + ')'))));
-      body.append(el('div', { class: 'wall-top' }, el('b', { text: t('spottedBy', { cls: A.className, a: seenN, b: inScene.length }) }), el('div', { class: 'progress' }, el('i', { style: `width:${inScene.length ? seenN / inScene.length * 100 : 0}%` })),
+      const coll = A.coll(), words = A.data.words, seenN = words.filter(w => coll[w.id]).length;
+      body.append(el('div', { class: 'wall-top' }, el('b', { text: t('spottedBy', { cls: A.className, a: seenN, b: words.length }) }), el('div', { class: 'progress' }, el('i', { style: `width:${words.length ? seenN / words.length * 100 : 0}%` })),
         el('label', { class: 'switch', style: 'margin:0' }, el('input', { type: 'checkbox', id: 'showAllDefs', checked: showAll ? 'checked' : null, onchange: e => { showAll = e.target.checked; draw(); } }), t('showAllDefs'))));
       const wall = el('div', { class: 'wall' });
-      for (const w of inScene) {
+      for (const w of words) {
         const e = coll[w.id], seen = !!e, cv = el('canvas', { width: 176, height: 176 }); UI.drawArtTo(cv, w.art, !seen);
         wall.append(el('div', { class: 'wcard' + (seen ? ' seen ' + w.rarity : ''), 'data-word': w.id }, cv, el('div', {}, el('span', { class: 'tier ' + w.rarity, text: t('tier_' + w.rarity) }),
           el('b', { text: seen || showAll ? w.term : '???' }),
@@ -133,57 +133,49 @@
       body.append(wall);
     }
     draw();
-    let step1 = false;
-    const resetScene = el('button', { class: 'btn sm danger', id: 'resetSceneWall', onclick: () => UI.confirm(t('resetCollection'), t('resetSceneQ', { cls: A.className }), t('resetYes'), () => { Store.resetCollection(A.classId, A.data.words.filter(w => w.scene === sceneId).map(w => w.id)); draw(); UI.toast(t('collectionReset')); }, true) }, t('resetSceneWords'));
     const resetAll = el('button', { class: 'btn sm danger', id: 'resetAllWall', onclick: () => UI.confirm(t('resetCollection'), t('resetAllQ', { cls: A.className }), t('resetYes'), () => { Store.resetCollection(A.classId); draw(); UI.toast(t('collectionReset')); }, true) }, t('resetAllWords'));
-    m.el.append(el('div', { class: 'mf' }, resetScene, resetAll, el('button', { class: 'btn pri', onclick: () => m.close() }, t('done'))));
+    m.el.append(el('div', { class: 'mf' }, resetAll, el('button', { class: 'btn pri', onclick: () => m.close() }, t('done'))));
   };
 
   /* ======================= WORD EDITOR ======================= */
   UI.editor = function () {
-    const A = App; let data = JSON.parse(JSON.stringify(A.data)); let sel = null, filter = 'all', q = '';
+    const A = App; let data = JSON.parse(JSON.stringify(A.data)); let sel = null, q = '';
     const body = el('div'); let dirtyMsg = '';
     const m = UI.modal(t('editWords'), body, { sticky: true });
     const commit = (msg) => { A.setData(data); dirtyMsg = msg || t('savedOk'); const s = body.querySelector('#edStatus'); if (s) { s.textContent = '✓ ' + dirtyMsg; } };
     function draw() {
       body.textContent = '';
-      // unit title + scene names
       const title = el('input', { type: 'text', id: 'unitTitle', value: data.title, onchange: e => { data.title = e.target.value.trim() || data.title; commit(); } });
-      const names = el('div', { class: 'scene-names' }, data.scenes.flatMap(s => [
-        el('input', { type: 'text', value: s.name, 'aria-label': t('sceneName'), id: 'sn_' + s.id, onchange: e => { s.name = e.target.value.trim() || s.name; commit(); drawList(); } }),
-        el('input', { type: 'text', value: s.hint || '', 'aria-label': t('sceneHint'), onchange: e => { s.hint = e.target.value; commit(); } })]));
-      body.append(el('div', { class: 'field' }, t('unitTitle'), title), el('div', { class: 'field' }, t('sceneNames'), names));
+      body.append(el('div', { class: 'field' }, t('unitTitle'), title));
       // tools
       const file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true, id: 'importFile', onchange: e => importFile(e.target.files[0]) });
       body.append(el('div', { class: 'ed-tools' },
-        el('button', { class: 'btn pri', id: 'addWordBtn', onclick: () => { const w = { id: '', term: '', def: '', scene: filter === 'all' ? data.scenes[0].id : filter, rarity: 'common', art: 'drop', _new: true }; sel = w; drawForm(); drawList(); } }, '＋ ' + t('addWord')),
+        el('button', { class: 'btn pri', id: 'addWordBtn', onclick: () => { const w = { id: '', term: '', def: '', rarity: 'common', art: 'drop', _new: true }; sel = w; drawForm(); drawList(); } }, '＋ ' + t('addWord')),
         el('button', { class: 'btn', id: 'exportBtn', onclick: exportJson }, '⬇ ' + t('exportJson')),
         el('button', { class: 'btn', id: 'importBtn', onclick: () => file.click() }, '⬆ ' + t('importJson')), file,
         el('button', { class: 'btn danger', id: 'resetDefaultBtn', onclick: () => UI.confirm(t('resetDefault'), t('resetDefaultQ'), t('resetYes'), () => { Store.resetData(); data = Store.defaultData(); A.setData(data); Store.resetData(); sel = null; draw(); }, true) }, t('resetDefault')),
         el('span', { class: 'status ok', id: 'edStatus', text: Store.isCustom() ? '' : t('usingDefault') })));
-      const left = el('div', {}, el('div', { class: 'row' }, el('select', { id: 'edFilter', 'aria-label': t('scene'), onchange: e => { filter = e.target.value; drawList(); } }, el('option', { value: 'all', text: t('allScenes') }), ...data.scenes.map(s => el('option', { value: s.id, selected: filter === s.id ? 'selected' : null, text: s.name }))),
+      const left = el('div', {}, el('div', { class: 'row' },
         el('input', { type: 'text', placeholder: t('search'), id: 'edSearch', value: q, style: 'flex:1;min-width:100px', oninput: e => { q = e.target.value.toLowerCase(); drawList(); } })), el('div', { class: 'ed-list', id: 'edList' }));
       body.append(el('div', { class: 'ed' }, left, el('div', { id: 'edForm' })));
       drawList(); drawForm();
     }
     function drawList() {
       const list = body.querySelector('#edList'); if (!list) return; list.textContent = '';
-      const ws = data.words.filter(w => (filter === 'all' || w.scene === filter) && (!q || (w.term + w.def).toLowerCase().includes(q)));
+      const ws = data.words.filter(w => !q || (w.term + w.def).toLowerCase().includes(q));
       if (sel && sel._new) { const c = el('canvas', { width: 88, height: 88 }); UI.drawArtTo(c, sel.art, false); list.append(el('button', { class: 'ed-row', 'aria-current': 'true' }, c, el('b', { text: sel.term || t('newWord') }), el('small', { text: '*' }))); }
       for (const w of ws) {
         const c = el('canvas', { width: 88, height: 88 }); UI.drawArtTo(c, w.art, false);
-        const sc = data.scenes.find(s => s.id === w.scene);
-        list.append(el('button', { class: 'ed-row', 'data-word': w.id, 'aria-current': sel === w ? 'true' : 'false', onclick: () => { sel = w; drawForm(); drawList(); } }, c, el('b', { text: w.term }), el('small', { text: (sc ? sc.name : '') + ' · ' + t('tier_' + w.rarity) })));
+        list.append(el('button', { class: 'ed-row', 'data-word': w.id, 'aria-current': sel === w ? 'true' : 'false', onclick: () => { sel = w; drawForm(); drawList(); } }, c, el('b', { text: w.term }), el('small', { text: t('tier_' + w.rarity) })));
       }
       if (!ws.length && !(sel && sel._new)) list.append(el('p', { style: 'padding:10px', class: 'status', text: t('noWords') }));
     }
     function drawForm() {
       const f = body.querySelector('#edForm'); if (!f) return; f.textContent = '';
       if (!sel) { f.append(el('p', { class: 'status', text: t('pickWord') })); return; }
-      const w = sel, draft = { term: w.term, def: w.def, scene: w.scene, rarity: w.rarity, art: w.art };
+      const w = sel, draft = { term: w.term, def: w.def, rarity: w.rarity, art: w.art };
       const term = el('input', { type: 'text', id: 'fTerm', value: draft.term, oninput: e => { draft.term = e.target.value; } });
       const def = el('textarea', { id: 'fDef', oninput: e => { draft.def = e.target.value; } }); def.value = draft.def;
-      const scene = el('select', { id: 'fScene', onchange: e => { draft.scene = e.target.value; } }, ...data.scenes.map(s => el('option', { value: s.id, selected: draft.scene === s.id ? 'selected' : null, text: s.name })));
       const rar = el('select', { id: 'fRarity', onchange: e => { draft.rarity = e.target.value; } }, ...['common', 'uncommon', 'rare'].map(r => el('option', { value: r, selected: draft.rarity === r ? 'selected' : null, text: t('tier_' + r) })));
       const grid = el('div', { class: 'art-grid', id: 'fArt' });
       const btns = Art.ids.map(id => { const c = el('canvas', { width: 96, height: 96 }); UI.drawArtTo(c, id, false); const b = el('button', { 'aria-pressed': String(draft.art === id), title: id, 'data-art': id, onclick: () => { draft.art = id; btns.forEach(x => x.setAttribute('aria-pressed', String(x.dataset.art === id))); } }, c); return b; });
@@ -193,14 +185,13 @@
         const term_ = draft.term.trim(), def_ = draft.def.trim();
         if (!term_ || !def_) { err.textContent = t('needTermDef'); return; }
         const taken = new Set(data.words.filter(x => x !== w).map(x => x.id));
-        if (draft.scene !== w.scene) { delete w.x; delete w.y; }   // new scene -> pick a free spot automatically
-        Object.assign(w, { term: term_, def: def_, scene: draft.scene, rarity: draft.rarity, art: draft.art });
+        Object.assign(w, { term: term_, def: def_, rarity: draft.rarity, art: draft.art });
         if (w._new) { delete w._new; w.id = Store.makeId(term_, taken); data.words.push(w); }
         commit(t('savedOk')); err.textContent = ''; drawList();
       };
       const del = () => UI.confirm(t('deleteWord'), t('deleteWordQ', { w: w.term }), t('deleteYes'), () => { data.words = data.words.filter(x => x !== w); sel = null; commit(t('deleted')); drawList(); drawForm(); }, true);
       f.append(el('div', { class: 'field' }, t('term'), term), el('div', { class: 'field' }, t('definition'), def),
-        el('div', { class: 'row' }, el('div', { class: 'field', style: 'flex:1' }, t('scene'), scene), el('div', { class: 'field', style: 'flex:1' }, t('rarity'), rar)),
+        el('div', { class: 'field' }, t('rarity'), rar),
         el('div', { class: 'field' }, t('picture'), grid), err,
         el('div', { class: 'row' }, el('button', { class: 'btn pri', id: 'fSave', onclick: save }, t('save')), el('button', { class: 'btn', id: 'fDup', onclick: () => { const c = Object.assign({}, w); delete c.x; delete c.y; c._new = true; c.term = w.term + ' (copy)'; sel = c; drawForm(); drawList(); } }, t('duplicate')),
           w._new ? null : el('button', { class: 'btn danger', id: 'fDel', onclick: del }, t('delete'))));
@@ -340,27 +331,24 @@
   };
 
   /* ======================= SHOW ALL WORDS AT ONCE (preview mode) ======================= */
-  UI.allZoom = 1; let allTab = 'all';
+  UI.allZoom = 1;
   UI.syncAllView = function () {
     const v = $('#allView'), on = App.running && App.S.showAll;
     v.hidden = !on; if (!on) { UI._allKey = ''; return; }
     v.style.top = ($('#topbar').offsetHeight || 0) + 'px';
-    const key = JSON.stringify([allTab, UI.allZoom, App.S.lang, App.data]);
+    const key = JSON.stringify([UI.allZoom, App.S.lang, App.data]);
     if (UI._allKey === key) return; UI._allKey = key; buildAll(v);
   };
   function buildAll(v) {
     const A = App, st = v.scrollTop; v.textContent = ''; v.style.setProperty('--az', UI.allZoom);
-    const words = A.data.words.filter(w => allTab === 'all' || w.scene === allTab);
-    const tab = (id, label) => el('button', { role: 'tab', 'aria-selected': String(allTab === id), 'data-tab': id, onclick: () => { allTab = id; UI.syncAllView(); } }, label);
+    const words = A.data.words;
     v.append(el('div', { class: 'all-head' }, el('b', { class: 'all-title', text: t('allWordsTitle', { n: words.length }) }),
-      el('div', { class: 'tabs', role: 'tablist', style: 'margin:0' }, tab('all', t('allScenes')), A.scenes().map(s => tab(s.id, s.name))),
       el('div', { class: 'row', style: 'margin:0' }, el('button', { class: 'btn sm', id: 'allZoomOut', 'aria-label': t('zoomOut'), onclick: () => { UI.allZoom = Math.max(0.6, +(UI.allZoom - 0.15).toFixed(2)); UI.syncAllView(); } }, 'A−'), el('button', { class: 'btn sm', id: 'allZoomIn', 'aria-label': t('zoomIn'), onclick: () => { UI.allZoom = Math.min(2.2, +(UI.allZoom + 0.15).toFixed(2)); UI.syncAllView(); } }, 'A+'),
         el('button', { class: 'btn pri sm', id: 'allOff', onclick: () => { A.S.showAll = false; A.save(); UI.syncOverlays(); UI.refreshSettings && UI.refreshSettings(true); } }, t('showAllOff')))));
     const grid = el('div', { class: 'all-grid' });
     for (const w of words) {
       const cv = el('canvas', { width: 220, height: 220 }); UI.drawArtTo(cv, w.art, false);
-      const sc = A.sceneInfo(w.scene);
-      grid.append(el('div', { class: 'acard ' + w.rarity, 'data-word': w.id }, cv, el('div', {}, el('div', { class: 'aw' }, w.term, el('span', { class: 'tier ' + w.rarity, text: t('tier_' + w.rarity) })), el('div', { class: 'ad', text: w.def }), allTab === 'all' ? el('div', { class: 'as', text: sc.name }) : null)));
+      grid.append(el('div', { class: 'acard ' + w.rarity, 'data-word': w.id }, cv, el('div', {}, el('div', { class: 'aw' }, w.term, el('span', { class: 'tier ' + w.rarity, text: t('tier_' + w.rarity) })), el('div', { class: 'ad', text: w.def }))));
     }
     v.append(grid); v.scrollTop = st;
   }

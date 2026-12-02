@@ -2,7 +2,7 @@
 (function () {
   const K = { settings: 'qw:settings', data: 'qw:data', classes: 'qw:classes', coll: 'qw:collection' };
   const DEF_SETTINGS = {
-    scene: 'river', deviceId: '', calibration: null,
+    deviceId: '', calibration: null,
     goalPreset: 'independent', goal: 30,
     paceKey: 'normal', paceMin: 5,
     loudMode: 'flee', showMeter: false, showCounter: false, counterMode: 'arrived',
@@ -17,30 +17,47 @@
 
   const Store = {
     GOALS, PACES, DEF_SETTINGS,
-    settings() { return Object.assign(clone(DEF_SETTINGS), read(K.settings, {})); },
-    saveSettings(s) { write(K.settings, s); },
+    settings() {
+      const s = Object.assign(clone(DEF_SETTINGS), read(K.settings, {}));
+      if ('scene' in s) { delete s.scene; write(K.settings, s); }   // migrate: old builds stored a scene choice
+      return s;
+    },
+    saveSettings(s) { const o = Object.assign({}, s); delete o.scene; write(K.settings, o); },
     /* ---- word list ---- */
-    defaultData() { return clone(window.WATER_DEFAULT); },
+    defaultData() { return Store.migrate(clone(window.WATER_DEFAULT)); },
+    migrate(d) {
+      if (!d || typeof d !== 'object') return d;
+      const out = { title: d.title || 'Water & Why It Matters', words: [] };
+      for (const w of (d.words || [])) {
+        if (!w) continue;
+        const copy = Object.assign({}, w);
+        delete copy.scene;          // ignore leftover per-word scene from older versions
+        out.words.push(copy);
+      }
+      return out;
+    },
     data() {
       const d = read(K.data, null);
-      if (!d || !Array.isArray(d.words) || !Array.isArray(d.scenes)) return Store.defaultData();
-      return d;
+      if (!d || !Array.isArray(d.words)) return Store.defaultData();
+      const m = Store.migrate(d);
+      if (d.scenes || (d.words[0] && 'scene' in d.words[0])) write(K.data, m);
+      return m;
     },
-    saveData(d) { write(K.data, d); },
+    saveData(d) { write(K.data, Store.migrate(d)); },
     resetData() { try { localStorage.removeItem(K.data); } catch (e) {} },
     isCustom() { return !!read(K.data, null); },
     validate(d) {
       if (!d || typeof d !== 'object' || !Array.isArray(d.words)) return 'This file does not look like a word list (no "words").';
-      const ids = new Set(); const scenes = (d.scenes || Store.defaultData().scenes).map(s => s.id);
-      for (const w of d.words) {
+      const m = Store.migrate(d);
+      const ids = new Set();
+      for (const w of m.words) {
         if (!w || !w.term || !w.def) return 'Every word needs a term and a definition.';
-        if (!scenes.includes(w.scene)) return `Word "${w.term}" has an unknown scene "${w.scene}".`;
-        if (!['common', 'uncommon', 'rare'].includes(w.rarity)) return `Word "${w.term}" needs rarity common, uncommon or rare.`;
+        if (!['common', 'uncommon', 'rare'].includes(w.rarity || 'common')) return `Word "${w.term}" needs rarity common, uncommon or rare.`;
         if (!w.id) w.id = Store.makeId(w.term, ids);
         if (ids.has(w.id)) return `Two words share the id "${w.id}".`;
         ids.add(w.id);
       }
-      if (!Array.isArray(d.scenes)) d.scenes = Store.defaultData().scenes;
+      d.title = m.title; d.words = m.words; delete d.scenes;
       return null;
     },
     makeId(term, taken) {
@@ -62,10 +79,9 @@
       const all = read(K.coll, {}); const cc = all[classId] || (all[classId] = {});
       const e = cc[wordId] || (cc[wordId] = { n: 0, first: Date.now() }); e.n++; e.last = Date.now(); write(K.coll, all);
     },
-    resetCollection(classId, sceneWordIds) {
+    resetCollection(classId) {
       const all = read(K.coll, {});
-      if (!sceneWordIds) delete all[classId];
-      else if (all[classId]) for (const id of sceneWordIds) delete all[classId][id];
+      delete all[classId];
       write(K.coll, all);
     },
     deleteClassData(classId) { const all = read(K.coll, {}); delete all[classId]; write(K.coll, all); }

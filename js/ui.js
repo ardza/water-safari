@@ -52,7 +52,6 @@
     const A = App, b = (ic, key, fn, extra) => el('button', Object.assign({ class: 'tb', onclick: fn, title: t(key), 'aria-label': t(key) }, extra || {}), el('span', { class: 'ic', text: ic }), el('span', { class: 'lbl', text: t(key) }));
     bar.append(
       b('🏠', 'menu', () => A.leave()),
-      el('button', { class: 'tb', onclick: () => UI.sceneDialog(), 'aria-label': t('changeScene') }, el('span', { class: 'ic', text: '🏞️' }), el('span', { class: 'lbl', text: A.sceneInfo(A.S.scene).name })),
       b('📖', 'wordWall', () => UI.wordWall()),
       b('⏱️', 'timer', () => UI.toggleTimer()),
       b('✏️', 'addText', () => UI.notesMode(true)),
@@ -162,11 +161,13 @@
   UI.renderStart = function () {
     const s = $('#start'); s.textContent = '';
     const A = App;
-    const cards = A.scenes().map(sc => {
-      const cv = el('canvas', { width: 480, height: 270 });
-      const card = el('button', { class: 'scene-card', role: 'radio', 'aria-checked': A.S.scene === sc.id ? 'true' : 'false', onclick: () => { A.S.scene = sc.id; A.save(); A.engine.setScene(sc.id); UI.refreshStart(); } }, cv, el('b', { text: sc.name }), el('span', { text: sc.hint }));
-      requestAnimationFrame(() => { const c = cv.getContext('2d'); const k = 480 / Scenes.W; c.setTransform(k, 0, 0, k, 0, 0); c.beginPath(); c.rect(0, 0, Scenes.W, Scenes.H); c.clip(); Scenes.draw(c, sc.id, 2); c.setTransform(k, 0, 0, k, 0, 0); const ws = A.data.words.filter(w => w.scene === sc.id).slice(0, 4); ws.forEach((w, i) => Art.draw(c, w.art, 330 + i * 380, 700 - (i % 2) * 260, 280, 1, { halo: false })); });
-      return card;
+    const preview = el('canvas', { class: 'start-preview', width: 960, height: 540, 'aria-label': t('journeyHint') });
+    requestAnimationFrame(() => {
+      const c = preview.getContext('2d'); const k = 960 / Scenes.W;
+      c.setTransform(k, 0, 0, k, 0, 0); c.beginPath(); c.rect(0, 0, Scenes.W, Scenes.H); c.clip();
+      Scenes.draw(c, 2);
+      const show = ['glacier', 'stream', 'river', 'cloud', 'reservoir', 'ocean'];
+      for (const w of A.data.words) if (show.includes(w.id) && w.x != null) Art.draw(c, w.art, w.x, w.y, 200, 1, { halo: false });
     });
     const langSel = el('select', { class: 'langsel', 'aria-label': t('language'), onchange: e => A.setLang(e.target.value) }, ...I18N.langs.map(l => el('option', { value: l.id, selected: A.S.lang === l.id ? 'selected' : null, text: l.name })));
     s.append(el('div', { class: 'start-in' },
@@ -174,7 +175,8 @@
       el('h1', { text: t('appTitle') }),
       el('p', { class: 'sub', text: t('appSub') }),
       el('div', { class: 'unit-title', text: A.data.title }),
-      el('div', { class: 'scene-pick', role: 'radiogroup', 'aria-label': t('scene') }, cards),
+      el('p', { class: 'journey', text: t('journeyHint') }),
+      preview,
       el('button', { class: 'big', id: 'startBtn', onclick: () => A.start('mic') }, '▶ ' + t('start')),
       el('p', { class: 'micnote', text: t('micNote') }),
       el('button', { class: 'sec', id: 'demoBtn', onclick: () => A.start('sim') }, t('tryNoMic')),
@@ -187,15 +189,6 @@
   UI.refreshStart = function () { if (App.running) return; UI.renderStart(); };
   UI.renderAll = function () { UI._allKey = ''; UI.renderStart(); UI.renderTopbar(); UI.syncOverlays(); document.title = t('pageTitle'); if (UI._settingsM && UI._settingsM.scrim.isConnected) UI.refreshSettings(true); };
 
-  /* ---------- scene dialog ---------- */
-  UI.sceneDialog = function () {
-    const m = UI.modal(t('changeScene'), el('div', { class: 'scene-pick' }, App.scenes().map(sc => {
-      const cv = el('canvas', { width: 480, height: 270 });
-      const card = el('button', { class: 'scene-card', style: 'color:#14263f;background:#fff', 'aria-checked': App.S.scene === sc.id ? 'true' : 'false', onclick: () => { App.setScene(sc.id); m.close(); } }, cv, el('b', { text: sc.name }), el('span', { text: sc.hint }));
-      requestAnimationFrame(() => { const c = cv.getContext('2d'); const k = 480 / Scenes.W; c.setTransform(k, 0, 0, k, 0, 0); c.beginPath(); c.rect(0, 0, Scenes.W, Scenes.H); c.clip(); Scenes.draw(c, sc.id, 2); });
-      return card;
-    })));
-  };
 
   /* ---------- classes ---------- */
   UI.classesDialog = function () {

@@ -13,26 +13,19 @@
   const MUCH_LOUDER_BY = 22;                         // meter points over the goal that count as "much louder"
   const CALM_NEEDED = 1.5;                           // seconds under the goal before the scene starts to clear
   const CLEAR_SECONDS = 1.4;                         // cloud fade-out time (total ~2.9 s)
-  const FLEE_FIRST = 1.2, FLEE_EVERY = 5;
+  const FLEE_FIRST = 1.2, FLEE_EVERY = 5, FLEE_DUR = 2.0;
 
   class Engine {
     constructor() {
-      this.sceneStates = {};
-      this.sceneId = null;
+      this.state = { present: [], clock: 0, nextAt: rnd(10, 20), arrived: 0, first: true };
       this.tooLoud = false; this.loudScore = 0; this.calm = 0; this.cloud = 0;
       this.fleeClock = 0; this.fleeStage = 0;
       this.now = 0;            // simulated seconds since start (scaled by speed)
       this.animT = 0;          // scene animation clock (slows to a stop when it's loud)
-      this.totalArrived = {};  // per scene, this session
       this.onArrive = null; this.onFlee = null; this.onLoud = null; this.onCalm = null;
     }
-    stateFor(id) {
-      if (!this.sceneStates[id]) this.sceneStates[id] = { present: [], clock: 0, nextAt: rnd(10, 20), arrived: 0, first: true };
-      return this.sceneStates[id];
-    }
-    get S() { return this.stateFor(this.sceneId); }
-    setScene(id) { this.sceneId = id; this.stateFor(id); }
-    resetScene() { delete this.sceneStates[this.sceneId]; this.stateFor(this.sceneId); }
+    get S() { return this.state; }
+    resetScene() { this.state = { present: [], clock: 0, nextAt: rnd(10, 20), arrived: 0, first: true }; }
     resetLoud() { this.tooLoud = false; this.loudScore = 0; this.calm = 0; this.cloud = 0; this.fleeClock = 0; this.fleeStage = 0; }
 
     /* cfg: {goal, mode:'flee'|'pause', paceMin, chances:{common,uncommon,rare}, words:[...], collected:Set|fn, place:fn(word,present)} */
@@ -60,19 +53,21 @@
       // animation clock freezes while the scene is clouded
       this.animT += dt * (1 - 0.97 * this.cloud);
 
-      // ---- running away ----
-      for (const p of S.present) if (p.state === 'fleeing') p.ft += dt;
-      for (let i = S.present.length - 1; i >= 0; i--) if (S.present[i].state === 'fleeing' && S.present[i].ft > 1.7) S.present.splice(i, 1);
+      // ---- running away: mark who leaves. Visual slide + removal happen in the render
+      // loop (capped per frame) so a hitch or a throttled rAF cannot skip the animation.
       if (this.tooLoud && cfg.mode === 'flee') {
         this.fleeClock += dt;
-        const due = this.fleeStage === 0 ? FLEE_FIRST : FLEE_FIRST + this.fleeStage * FLEE_EVERY;
-        if (this.fleeClock >= due) {
+        const mid = (typeof Scenes !== 'undefined' && Scenes.W) ? Scenes.W / 2 : 960;
+        while (true) {
+          const due = this.fleeStage === 0 ? FLEE_FIRST : FLEE_FIRST + this.fleeStage * FLEE_EVERY;
+          if (this.fleeClock < due) break;
           const howMany = this.fleeStage === 0 ? 1 : (2 + Math.floor(Math.random() * 2));
           this.fleeStage++;
           const stay = S.present.filter(p => p.state !== 'fleeing');
+          if (!stay.length) break;
           for (let k = 0; k < howMany && stay.length; k++) {
             const p = stay.splice(Math.floor(Math.random() * stay.length), 1)[0];
-            p.state = 'fleeing'; p.ft = 0; p.dir = p.x < 800 ? -1 : 1; this.onFlee && this.onFlee(p);
+            p.state = 'fleeing'; p.ft = 0; p.dir = p.x < mid ? 1 : -1; this.onFlee && this.onFlee(p);
           }
         }
       }
@@ -93,7 +88,7 @@
     }
     pick(cfg, S) {
       const here = new Set(S.present.filter(p => p.state !== 'fleeing').map(p => p.word.id));
-      const pool = cfg.words.filter(w => w.scene === this.sceneId && !here.has(w.id));
+      const pool = cfg.words.filter(w => !here.has(w.id));
       if (!pool.length) return null;
       const ch = cfg.chances, tiers = ['common', 'uncommon', 'rare'];
       const have = tiers.filter(t => pool.some(w => w.rarity === t));
@@ -106,10 +101,21 @@
       for (let i = 0; i < cand.length; i++) { q -= weights[i]; if (q <= 0) return cand[i]; }
       return cand[0];
     }
-    /* bring out every word of the scene (Try it out) */
+    /* bring out every word (Try it out) — packed so labels do not overlap */
     summon(cfg) {
-      const S = this.S; const here = new Set(S.present.filter(p => p.state !== 'fleeing').map(p => p.word.id));
-      for (const w of cfg.words.filter(w => w.scene === this.sceneId && !here.has(w.id))) {
+      const S = this.S;
+      const packed = (typeof Scenes !== 'undefined' && Scenes.placeAll) ? Scenes.placeAll(cfg.words, S.present) : null;
+      if (packed) {
+        for (const it of packed.placed) {
+          const p = { word: it.word, x: it.x, y: it.y, born: this.now, state: 'idle', phase: Math.random() * 6, ft: 0, dir: 1 };
+          S.present.push(p); S.arrived++; this.onArrive && this.onArrive(p, true);
+        }
+        // tighten already-present words too, so a mid-session summon stays tidy
+        for (const it of packed.all) if (it.ref) { it.ref.x = it.x; it.ref.y = it.y; }
+        return;
+      }
+      const here = new Set(S.present.filter(p => p.state !== 'fleeing').map(p => p.word.id));
+      for (const w of cfg.words.filter(w => !here.has(w.id))) {
         const pos = cfg.place(w, S.present);
         const p = { word: w, x: pos.x, y: pos.y, born: this.now, state: 'idle', phase: Math.random() * 6, ft: 0, dir: 1 };
         S.present.push(p); S.arrived++; this.onArrive && this.onArrive(p, true);
@@ -117,5 +123,5 @@
     }
   }
   window.Engine = Engine;
-  window.EngineConst = { HOLD_JUST_OVER, HOLD_MUCH_LOUDER, CALM_NEEDED, CLEAR_SECONDS, FLEE_EVERY };
+  window.EngineConst = { HOLD_JUST_OVER, HOLD_MUCH_LOUDER, CALM_NEEDED, CLEAR_SECONDS, FLEE_EVERY, FLEE_DUR, FLEE_FIRST };
 })();
