@@ -61,33 +61,51 @@ const ev = (p, fn, arg) => p.evaluate(fn, arg);
   ok(n0 === 36, 'summon brings out all 36 words in the single scene');
   const ov = await ev(p, () => { const sz = Scenes.artSizeFor(App.engine.S.present.length); return Scenes.overlapsOf(App.engine.S.present.filter(q => q.state !== 'fleeing').map(q => ({ term: q.word.term, x: q.x, y: q.y })), sz); });
   ok(ov === 0, 'bring-out-every-word: no overlapping labels (' + ov + ')');
-  // a very short blip is ignored
-  await ev(p, () => { App.engine.resetLoud(); QAudio.simLevel = 85; });
-  await sleep(80);
-  const blip = await ev(p, () => ({ loud: App.engine.tooLoud, flee: App.engine.S.present.some(q => q.state === 'fleeing') }));
-  await ev(p, () => { QAudio.simLevel = 5; });
-  ok(!blip.loud && !blip.flee, 'a very short blip over the goal is ignored (~80 ms)');
-  await sleep(400);
-  // a real crossing starts flee immediately (within ~300 ms)
+  // a single very short blip (~40 ms) is ignored; it must not start fleeing
   await ev(p, () => { App.engine.resetLoud(); QAudio.simLevel = 5; });
-  await sleep(200);
+  await sleep(300);
+  const blip = await ev(p, () => new Promise(res => { QAudio.simLevel = 85; setTimeout(() => { QAudio.simLevel = 5; }, 40); setTimeout(() => res({ loud: App.engine.tooLoud, flee: App.engine.S.present.some(q => q.state === 'fleeing') }), 400); }));
+  ok(!blip.loud && !blip.flee, 'a single ~40 ms blip over the goal is ignored');
+  await sleep(500);
+  // a real crossing: EVERY word starts fleeing within ~300 ms
+  await ev(p, () => { App.engine.resetLoud(); QAudio.simLevel = 5; });
+  await sleep(300);
   const tCross = Date.now();
   await ev(p, () => { QAudio.simLevel = 85; });
   await p.waitForFunction(() => App.engine.tooLoud && App.engine.S.present.some(q => q.state === 'fleeing'), null, { timeout: 1500 });
   const dFlee = Date.now() - tCross;
   ok(dFlee <= 300, `flee starts within 300 ms of crossing the goal (took ${dFlee} ms)`);
-  await ev(p, () => { QAudio.simLevel = 5; }); await sleep(3300);
+  const allFleeing = await ev(p, () => App.engine.S.present.every(q => q.state === 'fleeing'));
+  ok(allFleeing, 'run-away: ALL words are fleeing at once (not one at a time)');
+  await sleep(2800);
+  ok(await ev(p, () => App.engine.S.present.length === 0), 'every word has left the scene about 2-3 s after the crossing');
+  await ev(p, () => { QAudio.simLevel = 5; }); await sleep(2800);
   ok(await ev(p, () => !App.engine.tooLoud && App.engine.cloud < 0.02), 'scene clears within ~3 s of quiet');
-  await ev(p, () => { App.engine.resetLoud(); QAudio.simLevel = 85; });
-  const tl = Date.now(); await p.waitForFunction(() => App.engine.tooLoud, null, { timeout: 4000 }); const dlt = (Date.now() - tl) / 1000;
-  ok(dlt <= 0.3, `crossing the goal is flagged too-loud quickly (took ${dlt.toFixed(2)} s)`);
-  await sleep(2500); ok(await ev(p, () => App.engine.cloud > 0.95), 'scene clouded over (storm)');
-  await p.screenshot({ path: SHOTS + '/03-loud-storm.png' });
-  ok(await ev(p, () => App.engine.S.present.filter(q => q.state === 'fleeing').length >= 1) || (await ev(p, () => App.engine.S.present.length)) < n0, 'flee mode: a word is running away');
-  await sleep(6500);
-  const left = await ev(p, () => App.engine.S.present.length); ok(left <= n0 - 3, `flee mode: a few more run off every 5 s (${n0} -> ${left})`);
+  // speech-like input: syllable bursts (120 ms on / 100 ms off) must trip it quickly AND stay latched through the gaps
+  await ev(p, () => { App.engine.resetLoud(); App.engine.resetScene(); App.engine.summon(App.cfg()); UI.hideCard(true); QAudio.simLevel = 5; });
+  await sleep(400);
+  const sp = await ev(p, () => new Promise(res => {
+    const t0 = performance.now(); let tLoud = null, tAll = null, relapsed = false, on = true, last = t0;
+    const iv = setInterval(() => {
+      const now = performance.now(); if (now - last >= (on ? 120 : 100)) { on = !on; last = now; QAudio.simLevel = on ? 85 : 5; }
+      if (tLoud == null && App.engine.tooLoud) tLoud = now - t0;
+      if (tLoud != null && !App.engine.tooLoud) relapsed = true;
+      if (tAll == null && App.engine.S.present.length && App.engine.S.present.every(q => q.state === 'fleeing')) tAll = now - t0;
+      if (now - t0 > 1800) { clearInterval(iv); QAudio.simLevel = 5; res({ tLoud, tAll, relapsed }); }
+    }, 8);
+    QAudio.simLevel = 85;
+  }));
+  ok(sp.tLoud != null && sp.tLoud <= 400, `speech-like bursts: too-loud within 400 ms (${sp.tLoud && sp.tLoud.toFixed(0)} ms)`);
+  ok(sp.tAll != null && sp.tAll <= 400, `speech-like bursts: all words fleeing within 400 ms (${sp.tAll && sp.tAll.toFixed(0)} ms)`);
+  ok(!sp.relapsed, 'speech pauses do not release it (latched while talking)');
   await ev(p, () => { QAudio.simLevel = 5; }); await sleep(3300);
   ok(await ev(p, () => !App.engine.tooLoud && App.engine.cloud < 0.02), 'clears again after quiet');
+  await ev(p, () => { App.engine.resetScene(); App.engine.summon(App.cfg()); UI.hideCard(true); App.engine.resetLoud(); });
+  await ev(p, () => { QAudio.simLevel = 85; }); await sleep(1500);
+  ok(await ev(p, () => App.engine.cloud > 0.9), 'scene clouded over (storm)');
+  await p.screenshot({ path: SHOTS + '/03-loud-storm.png' });
+  await ev(p, () => { QAudio.simLevel = 5; }); await sleep(3300);
+  ok(await ev(p, () => !App.engine.tooLoud && App.engine.cloud < 0.02), 'clears after the storm');
 
   console.log('# 3b visual flee: creatures slide off the viewport and the scene empties');
   await p.goto(URL + '?demo=1&nosw=1'); await p.waitForTimeout(400);
@@ -117,6 +135,7 @@ const ev = (p, fn, arg) => p.evaluate(fn, arg);
   ok(sawOff || sawMid, 'flee animation: a creature continues toward / past the edge');
   // A 2-second hitch must not skip the slide: the render cap keeps them on screen
   const hitch = await ev(p, () => {
+    App.engine.resetScene(); App.engine.summon(App.cfg());   // fresh words (all words flee at once now, so none may be left from before)
     const stay = App.engine.S.present.filter(q => q.state !== 'fleeing');
     if (!stay.length) return { ok: false, why: 'none left' };
     const q = stay[0]; q.state = 'fleeing'; q.ft = 0; q.dir = q.x < Scenes.W / 2 ? 1 : -1;
@@ -227,7 +246,7 @@ const ev = (p, fn, arg) => p.evaluate(fn, arg);
   await p.click('#resetAllWall'); await p.click('button:has-text("Yes, reset")'); await p.waitForTimeout(200);
   ok((await p.locator('.wcard.seen').count()) === 0, 'reset collection works');
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
-  await p.click('.tb[aria-label="Change class"]'); await p.fill('#newClass', '2nd period'); await p.click('button:has-text("Add class")');
+  await p.click('.tb[title="Change class"]'); await p.fill('#newClass', '2nd period'); await p.click('button:has-text("Add class")');
   ok(await ev(p, () => App.classes.list.length === 2 && App.className === '2nd period'), 'classes: add + switch (separate collections)');
   await ctx.close();
 
@@ -315,6 +334,41 @@ const ev = (p, fn, arg) => p.evaluate(fn, arg);
     }
     await b2.close();
   }
+
+  console.log('# 12b REAL-MIC PATH with SPEECH-LIKE audio (4.5 syllable bursts/s with gaps): flee must be quick');
+  if (!fs.existsSync(path.join(__dirname, 'fake-speech.wav')) || !fs.existsSync(path.join(__dirname, 'fake-speech-soft.wav'))) require('child_process').execSync('python3 make-wavs.py', { cwd: __dirname });
+  for (const [wavName, label] of [['fake-speech.wav', 'normal talker'], ['fake-speech-soft.wav', 'soft talker']]) {
+    const b3 = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + path.join(__dirname, wavName)] });
+    ({ ctx, p } = await newPage(b3)); await p.goto(URL + '?mic=1&nosw=1'); await p.waitForFunction(() => window.App && App.running && QAudio.mode === 'mic', null, { timeout: 8000 });
+    await ev(p, () => { App.S.showAll = false; App.S.loudMode = 'flee'; App.engine.resetLoud(); App.engine.resetScene(); App.engine.summon(App.cfg()); App.engine.S.present.splice(6); UI.hideCard(true);
+      window.__rec = []; const t0 = performance.now(); (function rec() { const E = App.engine; window.__rec.push({ t: performance.now() - t0, over: QAudio.level > App.S.goal, fl: E.S.present.filter(q => q.state === 'fleeing').length + (6 - E.S.present.length) }); requestAnimationFrame(rec); })(); });
+    await sleep(6500);
+    const sres = await ev(p, () => { const r = window.__rec, o = r.find(x => x.over), f = r.find(x => x.fl >= 6); return { over: o && o.t, all: f && f.t, goal: App.S.goal }; });
+    ok(sres.over != null && sres.all != null && sres.all - sres.over <= 400, `real-mic path, ${label}: all 6 words fleeing ${sres.over != null && sres.all != null ? (sres.all - sres.over).toFixed(0) : 'NEVER'} ms after the meter first crosses the goal (<= 400)`);
+    await ctx.close(); await b3.close();
+  }
+
+  console.log('# 12c HUD shows only the meter; presets stay in Settings; chapter label; app name');
+  ({ ctx, p } = await newPage(browser)); await p.goto(URL + '?demo=1&nosw=1'); await p.waitForTimeout(500);
+  ok((await p.title()).startsWith('Quiet Time'), 'page title is Quiet Time (' + await p.title() + ')');
+  await p.goto(URL + '?nosw=1'); await p.waitForSelector('#startBtn');
+  ok(await ev(p, () => document.querySelector('h1').textContent === 'Quiet Time'), 'start screen title is "Quiet Time"');
+  ok(await ev(p, () => /^Chapter: Water$/.test(document.getElementById('chapterStart').textContent)), 'start screen shows "Chapter: Water" under the title');
+  ok(await ev(p, () => !/Quiet Water/i.test(document.body.innerText + document.title)), 'no "Quiet Water" left on the page');
+  ok(await ev(p, () => Chapters.current().id === 'water' && Chapters.current().data.words.length === 36 && typeof Scenes.register === 'function'), 'chapter registry: Water = word list + scene');
+  await p.goto(URL + '?demo=1&nosw=1'); await p.waitForTimeout(500);
+  const man = await (await p.request.get(URL + 'manifest.webmanifest')).json();
+  ok(man.name === 'Quiet Time' && man.short_name === 'Quiet Time', 'PWA manifest name is Quiet Time');
+  await ev(p, () => { UI.hideCard(true); App.S.showMeter = true; UI.syncOverlays(); }); await p.waitForTimeout(300);
+  const hud = await ev(p, () => { const b = document.getElementById('meterbar'); return { hidden: b.hidden, text: b.innerText.trim(), ticks: b.querySelectorAll('.ticks, .meter-cap').length, hasMeter: !!b.querySelector('.meter .goal'), kids: b.children.length }; });
+  ok(!hud.hidden && hud.hasMeter, 'HUD meter is visible with its goal line');
+  ok(hud.text === '' && hud.ticks === 0 && hud.kids === 1, `HUD contains no text at all (text="${hud.text}", extra elements=${hud.kids - 1})`);
+  ok(!/Silent|Independent|Partner|Words are arriving|goal/i.test(hud.text), 'HUD has no preset text (Silent / Independent / Partner)');
+  await p.screenshot({ path: SHOTS + '/18-hud-meter-only.png' });
+  await p.click('.tb:has-text("Settings")'); await p.waitForTimeout(300);
+  ok(await ev(p, () => /Silent/.test(document.body.innerText) && /Independent/.test(document.body.innerText) && /Partner/.test(document.body.innerText)), 'presets are still in Settings');
+  ok(await ev(p, () => /Chapter: Water/.test(document.getElementById('chapterSettings') ? document.getElementById('chapterSettings').textContent : '')), 'Settings shows "Chapter: Water"');
+  await ctx.close();
 
   console.log('# 13 offline (service worker)');
   ({ ctx, p } = await newPage(browser)); await p.goto(URL); await p.waitForTimeout(1500);

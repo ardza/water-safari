@@ -1,7 +1,7 @@
 # Parity checklist vs the reference noise-monitor (Shy Safari)
 Legend: ✅ matched · ➕ extra · ◐ differs · ✖ not built
 
-Quiet Water uses **one continuous water landscape** (glacier → river → town → ocean, sky above) instead of
+Quiet Time uses **one continuous water landscape** (glacier → river → town → ocean, sky above) instead of
 several interchangeable animal scenes. There is no scene picker anywhere.
 
 | Feature | Status | Notes |
@@ -15,10 +15,10 @@ several interchangeable animal scenes. There is no scene picker anywhere.
 | Microphone chooser | ✅ | |
 | First item after 10-20 quiet s, then ~1 per 5 min | ✅ | jittered ±25 % |
 | Pace Relaxed 8 / Normal 5 / Lively 2 + custom minutes | ✅ | |
-| Short noises ignored (~0.15 s debounce) | ✅ | a real crossing starts flee within ~300 ms; Zach asked for immediate run-away |
+| Short noises ignored | ✅ | needs ~0.1 s of cumulative over-goal time inside a 0.3 s window (speech trips it at once, one knock does not); stays latched until 1 s under the line |
 | Clears within 3 s of quiet | ✅ | 1.5 s calm + 1.4 s fade |
 | Too loud: scene clouds over, nothing new arrives | ✅ | a storm (rain and dark cloud) across the whole landscape |
-| Too loud choice: run away (first one immediately, then a few every 5 s) / pause scene | ✅ | words visibly run across the scene and off the edge; they stay in the word wall |
+| Too loud choice: run away (every word leaves right away) / pause scene | ✅ | words visibly run across the scene and off the edge; they stay in the word wall |
 | Common / uncommon / rare + chance sliders | ✅ | |
 | Collection that remembers everything | ✅ | one word wall for the unit, per class, with reset |
 | Classes (separate collections) | ✅ | |

@@ -2,7 +2,7 @@
 
 Sources read: shysafari.com (home, /about, /privacy, sitemap) and teacher.dev/apps/shy-safari.
 The app's own help text and its UI text strings (setting labels) were read to list features.
-No code or art was copied; "Quiet Water" is an original build.
+No code or art was copied; "Quiet Time" is an original build.
 
 ## Core behaviour
 - Free, no ads, no login/sign-up, nothing to install. Runs in a browser, built for a projector / interactive whiteboard (works on tablet/phone too).

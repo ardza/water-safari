@@ -42,7 +42,7 @@ button{cursor:pointer}
 /* overlays on the stage */
 .chip{position:absolute;left:14px;top:70px;z-index:12;background:#0d3b66d9;color:#fff;border:2px solid #fff;border-radius:999px;padding:8px 18px;font-weight:800;font-size:clamp(18px,2.4vw,34px)}
 .badge{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:12;background:#fff;color:var(--navy);border-radius:999px;padding:8px 22px;font-weight:800;font-size:clamp(18px,2vw,30px);box-shadow:0 4px 14px #0005}
-#meterbar{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;width:min(720px,86vw);z-index:12;background:#0d3b66d9;border:2px solid #ffffffcc;border-radius:16px;padding:6px 16px 8px;color:#fff}
+#meterbar{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;width:min(720px,86vw);z-index:12;background:#0d3b66d9;border:2px solid #ffffffcc;border-radius:16px;padding:16px 18px 12px;color:#fff}
 .meter{position:relative;height:28px;border-radius:14px;background:#ffffff30;touch-action:none;cursor:ew-resize;user-select:none;-webkit-user-select:none}
 .meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:17px;background:linear-gradient(90deg,#6fe3d4,#3fb6f0);width:0;transition:background .3s}
 .meter.over .fill{background:linear-gradient(90deg,#8f9bd8,#7a7fb8)}
@@ -195,3 +195,6 @@ button{cursor:pointer}
 .ad{font-size:calc(19px*var(--az));line-height:1.28;margin-top:4px}
 .as{font-size:calc(13px*var(--az));color:var(--muted);margin-top:4px}
 @media(max-width:1500px){.tb.opt .lbl{display:none}}
+
+.chapter-line{font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin:-6px 0 8px}
+#chapterSettings{margin:0 0 6px;text-align:left}

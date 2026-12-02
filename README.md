@@ -1,4 +1,4 @@
-# Quiet Water: a classroom quiet monitor for a water unit
+# Quiet Time: a classroom quiet monitor (Chapter 1: Water)
 
 A free, original web app for the projector. While the class stays under the volume goal, shy **water vocabulary words**
 (glacier, evaporation, canal, aquifer…) come out one at a time, each drawn as a little cartoon and shown with a big,
@@ -57,3 +57,18 @@ stored or sent anywhere; the code has no network calls at all. Settings, calibra
 ## Tests
 `tests/e2e.js` (Playwright, headless Chromium): run `python3 tests/make-wavs.py`, serve the folder on :8765, then `node tests/e2e.js`.
 Uses both the built-in demo mode and a real `getUserMedia` fake microphone (`--use-file-for-fake-audio-capture`).
+
+
+## Chapters (adding more later)
+Quiet Time is the app; **Water** is its first chapter. A chapter is a word list plus a scene:
+
+* word list: `window.WATER_DEFAULT` in `js/words.js`, registered with `Chapters.add({ id, name, scene, data })`
+* scene: a draw function for the 1920x1080 stage, registered with `Scenes.register(id, fn)` in `js/scenes.js`
+* names: add `chapter_<id>` to `js/i18n.js` (EN/ES/FR). The app shows "Chapter: Water" under the title and at the top of Settings.
+
+There is intentionally no chapter picker yet; `Chapters.current()` returns the chapter in use (Water). Saved data
+keeps its old `qw:*` storage keys so nothing a teacher saved is lost by the rename. The web address stays `/water-safari/`.
+
+## Meter on screen
+With "Show on screen" on, the HUD shows only the meter and its goal line (no words). Silent / Independent / Partner
+presets live in Settings.
