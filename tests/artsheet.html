@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#9bd3f0"><canvas id=c width=1800 height=1100></canvas>
+<script src="../js/art.js"></script><script>
+const c=document.getElementById('c').getContext('2d');c.fillStyle='#8cc9a0';c.fillRect(0,0,1800,1100);
+Art.ids.forEach((id,i)=>{const x=110+(i%10)*170,y=110+Math.floor(i/10)*250;Art.draw(c,id,x,y,150,1.3);c.fillStyle='#000';c.font='20px sans-serif';c.textAlign='center';c.fillText(id,x,y+95)});
+</script>
